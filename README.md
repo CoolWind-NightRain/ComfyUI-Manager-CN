@@ -39,6 +39,22 @@ ComfyUI-Manager-CN/
 - 不监听 `characterData`，自己写入的中文不会再触发翻译，不会死循环。
 - 按钮点击识别依赖 `class` + `group` / `mode` 属性（`getButton()` 里读的 `label` 只用于消息文案），所以汉化按钮文字是安全的。
 
+## 对话框外壳补丁
+
+ComfyUI-Manager 3.39 起，四个管理器对话框改用 PrimeVue 的 `div.p-dialog` / `.p-dialog-header` / `.p-dialog-content` 结构，而 ComfyUI 目前使用的前端（`comfyui-frontend-package` 1.59.15）是 PrimeVue 的 unstyled 模式，随包 CSS 里**没有任何 `.p-dialog` 规则**，对话框主体因此没有背景色、边框和内边距——表现为整个面板透明、画布点阵直接透出来，标题也没有底条。
+
+这与汉化无关（汉化只改文本和 `title` / `placeholder` 等属性，不碰 `class` 和 `style`），纯属管理器新结构与当前前端不匹配。本插件在启动时向 `<head>` 注入一段 `id="cn-manager-frame-fix"` 的样式，只作用于：
+
+`#cm-manager-dialog`、`#cn-manager-dialog`、`#cmm-manager-dialog`、`#snapshot-manager-dialog`
+
+补回背景（`--comfy-menu-bg`）、边框（`--border`）、圆角、阴影、`max-height: 88vh`，以及头部 flex 布局、标题字号、内容区留白、右上角关闭按钮的尺寸与悬浮色。颜色全部走前端主题变量，换主题时会跟着变。
+
+**版式钉死**：管理器自己只有一条 `#cm-manager-dialog { width: 1000px; height: auto; }` 撑着对话框尺寸，前端缺 `.p-dialog` 样式时，这条声明一旦被外层 flex 容器拉伸或内容区被算成 0 高，整个面板会塌成一条十几像素高的横条（实测 2552×28，内容全部溢出）。因此上面的注入对四个 id 一并加上 `width: 1000px`、`max-width: 96vw`、`height: auto`、`max-height: 88vh`、`flex: 0 0 auto`、`box-sizing: border-box`、`overflow: hidden`，并让 `.p-dialog-content` 回到 `display: block; flex: 1 1 auto; min-height: 0; overflow: auto`。实测对话框 1000×509（头部 45、内容 462），三列布局正常。
+
+注意选择器要按 id 逐个展开：`#a, #b, #c .p-dialog-header` 这种写法只有最后一个 id 吃到后代规则（管理器本体的 CSS 就有这个问题，导致除 snapshot 外的对话框头部样式全部落空）。
+
+如果哪天官方前端补上了 `.p-dialog` 样式，这段注入也只是重复声明同样的语义（不会破坏布局），无需移除；想彻底交给前端，删掉 `ensureFrameStyle()` 的调用即可。
+
 ## 安装 / 卸载
 
 - 安装：把整个 `ComfyUI-Manager-CN` 目录放到 `ComfyUI/custom_nodes/`，重启 ComfyUI 并刷新浏览器。

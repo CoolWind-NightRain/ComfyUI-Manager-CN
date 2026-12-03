@@ -590,6 +590,93 @@ function translateSubtree(root) {
 }
 
 // ────────────────────────────────────────────────────────────────
+// 对话框外壳补丁
+// ComfyUI-Manager 3.39 起，四个管理器对话框改用 PrimeVue 的
+// `div.p-dialog` / `.p-dialog-header` / `.p-dialog-content` 结构，而当前前端
+// （comfyui-frontend-package 1.59.15）没有提供任何 `.p-dialog` 样式，
+// 于是对话框主体没有背景色，画布会直接透出来。这里补回背景、边框、
+// 头部与内容区留白，只作用于管理器自己的对话框 id。
+// ────────────────────────────────────────────────────────────────
+const FRAME_IDS = ["#cm-manager-dialog", "#cn-manager-dialog", "#cmm-manager-dialog", "#snapshot-manager-dialog"];
+
+// 只作用于管理器自己的对话框 id：钉死宽度与高度，让 .p-dialog-content 正常参与布局。
+// 前端 1.59.x 不带 .p-dialog 样式，管理器只靠 `#cm-manager-dialog{width:1000px;height:auto}`
+// 撑版式；一旦对话框被外层 flex 拉伸或内容区被算成 0 高，整块界面会塌成一条几十像素的横条。
+function buildFrameCss(ids) {
+	const rules = [
+		`${ids.join(",")} {
+	display: flex !important;
+	flex-direction: column !important;
+	width: 1000px !important;
+	max-width: 96vw !important;
+	height: auto !important;
+	max-height: 88vh !important;
+	flex: 0 0 auto !important;
+	box-sizing: border-box !important;
+	overflow: hidden !important;
+	background-color: var(--comfy-menu-bg, #1e1e1e);
+	color: var(--fg-color, #dddddd);
+	border: 1px solid var(--border, #454545);
+	border-radius: 8px;
+	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}`,
+	];
+	for (const id of ids) {
+		rules.push(`${id} .p-dialog-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	flex: 0 0 auto;
+	padding: 8px 12px;
+	border-bottom: 1px solid var(--border, #454545);
+}`);
+		rules.push(`${id} .p-dialog-header h2 {
+	display: flex;
+	align-items: center;
+	margin: 0;
+	padding: 0;
+	font-size: 1.15rem;
+	font-weight: 600;
+}`);
+		rules.push(`${id} .p-dialog-content {
+	display: block;
+	flex: 1 1 auto;
+	min-height: 0;
+	padding: 10px 12px;
+	overflow: auto;
+}`);
+		rules.push(`${id} .p-dialog-close-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	background: transparent;
+	border: 0;
+	border-radius: 6px;
+	color: inherit;
+	cursor: pointer;
+}`);
+		rules.push(`${id} .p-dialog-close-button:hover {
+	background-color: var(--secondary, #3a3a3a);
+}`);
+	}
+	return rules.join("\n");
+}
+
+const FRAME_CSS = buildFrameCss(FRAME_IDS);
+
+function ensureFrameStyle() {
+	if (document.getElementById("cn-manager-frame-fix")) return;
+	const style = document.createElement("style");
+	style.id = "cn-manager-frame-fix";
+	style.textContent = FRAME_CSS;
+	document.head.appendChild(style);
+}
+
+// ────────────────────────────────────────────────────────────────
 // “重启/停止”按钮兼容层
 // 管理器用 `restart_stop_button.innerText == 'Restart'` 判断点击行为，
 // 直接汉化会让“重启”按钮退化成“停止队列”。这里用实例级 innerText
@@ -666,6 +753,7 @@ const observer = new MutationObserver((mutations) => {
 });
 
 function boot() {
+	ensureFrameStyle();
 	// 顶部菜单等不在管理器容器内的文案：只走全局词表
 	try {
 		translateNode(document.body, false);
